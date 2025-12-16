@@ -33,7 +33,7 @@ public class Expense implements Identifiable {
     /**
      * 金额
      */
-    private BigDecimal amount;
+    private String  amount;
 
 
 

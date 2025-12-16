@@ -52,7 +52,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
     /**
      * 初始化统计信息
      */
-    private void initializeStatistics() {
+    public  void initializeStatistics() {
         statistics.put("loadTime",LocalDate.now().toString());
         statistics.put("totalOperations", 0);
         statistics.put("addOperations", 0);
@@ -63,7 +63,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
     /**
      * 加载数据
      */
-    private void loadData() {
+    public void loadData() {
         lock.writeLock().lock();
         File file = new File(dataFilePath);
         try{
@@ -100,7 +100,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
      * @return 当文件不存在时，自动创建，否则直接返回
      * @throws IOException IO异常：父目录不存在；父目录不存在；父目录不存在； 磁盘满 / 只读等
      */
-    private String getWritableFilePath(String resourcePath) throws IOException {
+    public String getWritableFilePath(String resourcePath) throws IOException {
         File file = new File(resourcePath);
         String fileName = file.getName();
         String baseName = fileName.substring(0,fileName.lastIndexOf("."));
@@ -120,15 +120,16 @@ public class GenericJsonDataManager <T extends Identifiable>{
         }
 
         // 确保 fileTarget 不为 null
-        if (targetFile == null) {
-            throw new IOException("Failed to determine target file path: " + resourcePath);
+        if (targetFile == null && targetFile.length() == 0 ) {
+            createEmptyJsonFile(targetFile);
         }
-        // 创建空 JSON 文件
-        createEmptyJsonFile(targetFile);
+
+
+
         return targetFile.getAbsolutePath();
         }
 
-    private void createEmptyJsonFile(File file) {
+    public void createEmptyJsonFile(File file) {
         lock.writeLock().lock();
         try (Writer writer = new OutputStreamWriter(
                 new FileOutputStream(file), StandardCharsets.UTF_8)) {
@@ -159,7 +160,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
     /**
      * 保存数据
      */
-    private  void saveData(){
+    public  void saveData(){
         lock.writeLock().lock();
         try{
             JsonArrayBuilder entityArrayBuilder = Json.createArrayBuilder();
@@ -200,7 +201,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
             lock.writeLock().unlock();
         }
     }
-    private  T add(T entity){
+    public  T add(T entity){
         lock.writeLock().lock();
         try {
             currentMaxId++;
@@ -213,7 +214,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
             lock.writeLock().unlock();
         }
     }
-    private List<T> addAll(List<T>  entities){
+    public List<T> addAll(List<T>  entities){
         lock.writeLock().lock();
         try {
             List<T> addedEntities = new ArrayList<>();

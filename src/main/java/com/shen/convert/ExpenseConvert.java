@@ -6,7 +6,7 @@ import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 
-import java.math.BigDecimal;
+
 import java.time.LocalDate;
 
 /**
@@ -19,7 +19,7 @@ public class ExpenseConvert implements JsonConvert<Expense> {
         return Json.createObjectBuilder()
                 .add("id",entity.getId())
                 .add("date",entity.getDate().toString())
-                .add("decription",entity.getDescription())
+                .add("description",entity.getDescription())
                 .add("amount",entity.getAmount());
     }
 
@@ -29,7 +29,7 @@ public class ExpenseConvert implements JsonConvert<Expense> {
                 .id(jsonObject.getInt("id"))
                 .date(LocalDate.parse(jsonObject.getString("date")))
                 .description(jsonObject.getString("description"))
-                .amount(new BigDecimal(jsonObject.getString("amount")))
+                .amount(jsonObject.getString("amount"))
                 .build();
     }
 
