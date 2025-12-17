@@ -148,6 +148,6 @@ mvn compile test-compile exec:java -Dexec.mainClass="com.shen.TestRunner" -Dexec
 3. CSV导出文件默认保存在项目根目录
 4. 预算设置支持按类别进行精细化管理
 
-## 许可证
 
-本项目仅供学习和参考使用。
+## 项目网址
+https://github.com/sng234/expense-tracker
