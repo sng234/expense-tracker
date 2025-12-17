@@ -1,5 +1,6 @@
 package com.shen.entity;
 
+import com.shen.enums.CategoryType;
 import com.shen.implement.Identifiable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -34,6 +35,11 @@ public class Expense implements Identifiable {
      * 金额
      */
     private String  amount;
+
+    /**
+     * 支持类别
+     */
+    private CategoryType category;
 
 
 

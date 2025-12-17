@@ -1,0 +1,26 @@
+{
+    "expense": [
+        {
+            "id": 6,
+            "date": "2025-12-17",
+            "description": "Lunch Test",
+            "amount": "25.50",
+            "category": "餐饮"
+        },
+        {
+            "id": 7,
+            "date": "2025-12-16",
+            "description": "Transport Test",
+            "amount": "15.00",
+            "category": "交通"
+        }
+    ],
+    "metadata": {
+        "version": "1.0",
+        "createdAt": 1765884889892,
+        "lastModified": "2025-12-17",
+        "description": "Auto-generated JSON data file",
+        "totalRecords": 2,
+        "maxId": 8
+    }
+}

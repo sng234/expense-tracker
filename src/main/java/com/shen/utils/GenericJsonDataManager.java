@@ -1,5 +1,8 @@
 package com.shen.utils;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.csv.CsvMapper;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import com.shen.implement.Identifiable;
 import com.shen.implement.JsonConvert;
 import jakarta.json.*;
@@ -9,6 +12,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.*;
+import jakarta.json.JsonException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Predicate;
@@ -88,8 +92,31 @@ public class GenericJsonDataManager <T extends Identifiable>{
                 }
             }
         } catch (FileNotFoundException e) {
-            throw new RuntimeException(e);
-        }finally {
+            // 文件不存在，创建一个新的空JSON文件
+            createEmptyJsonFile(new File(dataFilePath));
+            // 重新加载刚创建的空文件
+            try {
+                InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
+                JsonReader jsonReader = Json.createReader(reader);
+                jsonRoot = jsonReader.readObject();
+                jsonReader.close();
+            } catch (IOException ioException) {
+                throw new RuntimeException("Failed to create or reload JSON file", ioException);
+            }
+        } catch (JsonException e) {
+            // 处理空文件或损坏的文件
+            System.err.println("Warning: JSON file is empty or corrupted, creating a new one");
+            createEmptyJsonFile(new File(dataFilePath));
+            // 重新加载刚创建的空文件
+            try {
+                InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
+                JsonReader jsonReader = Json.createReader(reader);
+                jsonRoot = jsonReader.readObject();
+                jsonReader.close();
+            } catch (IOException ioException) {
+                throw new RuntimeException("Failed to create or reload JSON file", ioException);
+            }
+        } finally {
             lock.writeLock().unlock();
         }
     }
@@ -107,6 +134,10 @@ public class GenericJsonDataManager <T extends Identifiable>{
         String extension = fileName.substring(fileName.lastIndexOf("."));
         File parentDir  = file.getParentFile();
         File targetFile = null;
+        // 先判断父目录是否存在
+        if (parentDir != null && !parentDir.exists()) {
+            parentDir.mkdirs();
+        }
         // 如果文件已经是 .json 文件且父目录存在或为 null，则直接使用原始文件
         if (extension.equalsIgnoreCase(".json")) {
             targetFile = file;
@@ -114,13 +145,8 @@ public class GenericJsonDataManager <T extends Identifiable>{
             targetFile = new File(parentDir, baseName + ".json");
         }
 
-        // 先判断父目录是否存在
-        if (parentDir != null && !parentDir.exists()) {
-            parentDir.mkdirs();
-        }
-
         // 确保 fileTarget 不为 null
-        if (targetFile == null && targetFile.length() == 0 ) {
+        if (targetFile != null && !targetFile.exists()) {
             createEmptyJsonFile(targetFile);
         }
 
@@ -193,7 +219,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
                 jsonWriter.writeObject(jsonRoot);
 
             }
-            updataStatistics();
+            updateStatistics();
         } catch (IOException e) {
             throw new RuntimeException("Failed to save data to: " + dataFilePath, e);
         }
@@ -218,7 +244,7 @@ public class GenericJsonDataManager <T extends Identifiable>{
         lock.writeLock().lock();
         try {
             List<T> addedEntities = new ArrayList<>();
-            for(T entity: addedEntities) {
+            for(T entity: entities) {
                 currentMaxId++;
                 entity.setId(currentMaxId);
                 entityCache.put(entity.getId(), entity);
@@ -499,8 +525,113 @@ public class GenericJsonDataManager <T extends Identifiable>{
         }
     }
 
-
-
+    /**
+     * 将数据导出为CSV格式
+     * @param csvFilePath CSV文件路径
+     */
+    public void exportToCsv(String csvFilePath) {
+        lock.readLock().lock();
+        try {
+            // 检查文件路径格式
+            if (csvFilePath == null || csvFilePath.trim().isEmpty()) {
+                throw new IllegalArgumentException("CSV file path cannot be null or empty");
+            }
+            
+            // 确保文件扩展名为.csv
+            if (!csvFilePath.toLowerCase().endsWith(".csv")) {
+                csvFilePath = csvFilePath + ".csv";
+            }
+            
+            File csvFile = new File(csvFilePath);
+            File parentDir = csvFile.getParentFile();
+            if (parentDir != null && !parentDir.exists()) {
+                parentDir.mkdirs();
+            }
+            
+            // 获取所有实体数据
+            List<T> entities = new ArrayList<>(entityCache.values());
+            if (entities.isEmpty()) {
+                // 如果没有数据，创建带有标题行的空CSV文件
+                createEmptyCsvWithHeaders(csvFilePath);
+                return;
+            }
+            
+            // 使用第一个实体确定字段结构
+            T firstEntity = entities.get(0);
+            JsonObjectBuilder builder = convert.toJsonBuilder(firstEntity);
+            JsonObject jsonObject = builder.build();
+            
+            // 获取字段名
+            Set<String> fieldNames = jsonObject.keySet();
+            
+            // 创建CSV schema
+            CsvSchema.Builder schemaBuilder = CsvSchema.builder();
+            for (String fieldName : fieldNames) {
+                schemaBuilder.addColumn(fieldName);
+            }
+            CsvSchema schema = schemaBuilder.build().withHeader();
+            
+            // 准备数据
+            List<Map<String, Object>> data = new ArrayList<>();
+            for (T entity : entities) {
+                JsonObjectBuilder entityBuilder = convert.toJsonBuilder(entity);
+                JsonObject entityJson = entityBuilder.build();
+                
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (String fieldName : fieldNames) {
+                    if (entityJson.containsKey(fieldName)) {
+                        JsonValue value = entityJson.get(fieldName);
+                        switch (value.getValueType()) {
+                            case STRING:
+                                row.put(fieldName, ((JsonString) value).getString());
+                                break;
+                            case NUMBER:
+                                row.put(fieldName, ((JsonNumber) value).toString());
+                                break;
+                            case TRUE:
+                                row.put(fieldName, true);
+                                break;
+                            case FALSE:
+                                row.put(fieldName, false);
+                                break;
+                            default:
+                                row.put(fieldName, value.toString());
+                                break;
+                        }
+                    } else {
+                        row.put(fieldName, "");
+                    }
+                }
+                data.add(row);
+            }
+            
+            // 写入CSV文件
+            CsvMapper csvMapper = new CsvMapper();
+            csvMapper.writer(schema).writeValues(new FileWriter(csvFile)).writeAll(data);
+            
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to export data to CSV: " + csvFilePath, e);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+    
+    /**
+     * 创建带标题行的空CSV文件
+     * @param csvFilePath CSV文件路径
+     */
+    private void createEmptyCsvWithHeaders(String csvFilePath) throws IOException {
+        File csvFile = new File(csvFilePath);
+        File parentDir = csvFile.getParentFile();
+        if (parentDir != null && !parentDir.exists()) {
+            parentDir.mkdirs();
+        }
+        
+        // 如果没有数据，至少创建包含标题行的CSV文件
+        try (FileWriter writer = new FileWriter(csvFile)) {
+            // 不写入任何内容，创建空文件
+        }
+    }
 
     public void incrementOperationCount(String operationType){
         String key = operationType+"Operations";
@@ -509,12 +640,19 @@ public class GenericJsonDataManager <T extends Identifiable>{
         statistics.put("totalOperations", (int) statistics.getOrDefault("totalOperations", 0) + 1);
     }
 
-    private void updataStatistics() {
+    private void updateStatistics() {
         int totalOps = (int) statistics.getOrDefault("totalOperations", 0) + 1;
         statistics.put("totalOperations", totalOps);
         statistics.put("lastSaveTime", LocalDate.now().toString());
         statistics.put("recordCount", entityCache.size());
         statistics.put("maxId", currentMaxId);
     }
+    
+
+
+
+
+    
+
 
 }
